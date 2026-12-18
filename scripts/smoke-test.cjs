@@ -20,6 +20,13 @@ const REQUIRED_VECTOR_DRIVERS = ['Parquet', 'Arrow', 'GeoJSON', 'GPKG', 'ESRI Sh
 const REMOVED_RASTER_DRIVERS = ['GTiff', 'COG', 'PNG', 'JPEG', 'WEBP', 'GIF'];
 const PARQUET_CODECS = ['SNAPPY', 'ZSTD', 'GZIP'];
 
+// gdal3.js fills its driver list in Emscripten's onRuntimeInitialized, after the init
+// promise is resolved: an error there becomes an unhandled rejection. Report it.
+process.on('unhandledRejection', (e) => {
+    console.error('Unhandled rejection (probably during gdal3.js initialisation):', e);
+    process.exitCode = 1;
+});
+
 const INPUT = {
     type: 'FeatureCollection',
     features: [
@@ -51,6 +58,9 @@ async function main() {
         dest,
         logHandler: () => {},
     });
+    // Let pending rejections from the initialisation be reported before going on.
+    await new Promise((r) => { setImmediate(r); });
+    if (process.exitCode) throw new Error('gdal3.js initialisation failed, see above');
 
     const raster = Object.keys(Gdal.drivers.raster).sort();
     const vector = Object.keys(Gdal.drivers.vector).sort();
