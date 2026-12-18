@@ -34,5 +34,6 @@ export default {
     getOutputFiles,
     getFileBytes,
     drivers,
-    Module: GDALFunctions.Module,
+    // Getter: GDALFunctions.Module is replaced by the module instance once it is ready.
+    get Module() { return GDALFunctions.Module; },
 };

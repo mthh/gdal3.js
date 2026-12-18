@@ -85,10 +85,13 @@ export default function initGdalJs(
             }];
 
             Module.onRuntimeInitialized = function onRuntimeInitialized() {
+                // Since Emscripten 3.1.58 the object given to CModule() is copied, not
+                // mutated: the real module instance (ccall, FS, HEAP*...) is `this` here.
+                if (this && typeof this.ccall === 'function') GDALFunctions.Module = this;
                 initCFunctions();
 
-                Module.FS.mkdir(INPUTPATH);
-                Module.FS.mkdir(OUTPUTPATH);
+                GDALFunctions.Module.FS.mkdir(INPUTPATH);
+                GDALFunctions.Module.FS.mkdir(OUTPUTPATH);
 
                 if (config.dest) {
                     setRealOutputPath(config.dest);
@@ -126,7 +129,8 @@ export default function initGdalJs(
                 };
             }
 
-            CModule(GDALFunctions.Module).then(() => {
+            CModule(Module).then((instance) => {
+                if (instance && typeof instance.ccall === 'function') GDALFunctions.Module = instance;
                 resolve(allJsFunctions);
             });
         });
