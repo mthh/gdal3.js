@@ -7,6 +7,7 @@ ZLIB_VERSION = 1.3.2
 ZSTD_VERSION = 1.5.7
 EXPAT_VERSION = 2.6.0
 ICONV_VERSION = 1.17
+ARROW_VERSION = 26.0.1
 
 SQLITE_URL = "https://www.sqlite.org/2024/sqlite-autoconf-$(SQLITE_VERSION).tar.gz"
 PROJ_URL = "http://download.osgeo.org/proj/proj-$(PROJ_VERSION).tar.gz"
@@ -17,6 +18,7 @@ GDAL_URL = "https://github.com/OSGeo/gdal/releases/download/v$(GDAL_VERSION)/gda
 ZSTD_URL = "https://github.com/facebook/zstd/releases/download/v$(ZSTD_VERSION)/zstd-$(ZSTD_VERSION).tar.gz"
 EXPAT_URL = "https://github.com/libexpat/libexpat/releases/download/R_$(subst .,_,$(EXPAT_VERSION))/expat-${EXPAT_VERSION}.tar.gz"
 ICONV_URL = "https://ftp.gnu.org/pub/gnu/libiconv/libiconv-${ICONV_VERSION}.tar.gz"
+ARROW_URL = "https://github.com/apache/arrow/archive/refs/tags/apache-arrow-$(ARROW_VERSION).tar.gz"
 
 PWD = $(shell pwd)
 SRC_DIR = build/native/src
@@ -73,6 +75,7 @@ $(DIST_DIR)/gdal3WebAssembly.js: $(ROOT_DIR)/lib/libgdal.a
 		$(ROOT_DIR)/lib/libproj.a $(ROOT_DIR)/lib/libsqlite3.a $(ROOT_DIR)/lib/libz.a $(ROOT_DIR)/lib/libspatialite.a \
 		$(ROOT_DIR)/lib/libgeos.a $(ROOT_DIR)/lib/libgeos_c.a \
 		$(ROOT_DIR)/lib/libexpat.a $(ROOT_DIR)/lib/libzstd.a \
+		$(ROOT_DIR)/lib/libparquet.a $(ROOT_DIR)/lib/libarrow.a $(ROOT_DIR)/lib/libarrow_bundled_dependencies.a \
         $(ROOT_DIR)/lib/libiconv.a \
 		-o $@ $(GDAL_EMCC_FLAGS) \
 		--preload-file $(ROOT_DIR)/share/gdal@/usr/share/gdal \
@@ -82,12 +85,12 @@ $(ROOT_DIR)/lib/libgdal.a: $(GDAL_SRC)/build/Makefile
 	cd $(GDAL_SRC)/build; \
 	$(EMMAKE) make -j4 install;
 
-$(GDAL_SRC)/build/Makefile: $(ROOT_DIR)/lib/libsqlite3.a $(ROOT_DIR)/lib/libproj.a $(ROOT_DIR)/lib/libzstd.a $(ROOT_DIR)/lib/libexpat.a $(ROOT_DIR)/lib/libspatialite.a $(ROOT_DIR)/lib/libiconv.a $(ROOT_DIR)/include/linux/fs.h $(GDAL_SRC)/CMakeLists.txt
+$(GDAL_SRC)/build/Makefile: $(ROOT_DIR)/lib/libsqlite3.a $(ROOT_DIR)/lib/libproj.a $(ROOT_DIR)/lib/libzstd.a $(ROOT_DIR)/lib/libexpat.a $(ROOT_DIR)/lib/libspatialite.a $(ROOT_DIR)/lib/libiconv.a $(ROOT_DIR)/lib/libparquet.a $(ROOT_DIR)/include/linux/fs.h $(GDAL_SRC)/CMakeLists.txt
 	cd $(GDAL_SRC); \
 	sed -i 's/ iconv_open/ libiconv_open/g' ./port/cpl_recode_iconv.cpp; \
     sed -i 's/        iconv/        libiconv/g' ./port/cpl_recode_iconv.cpp; \
     sed -i 's/#include <iconv.h>/# include <iconv.h>\nextern "C" {\n    extern __attribute__((__visibility__("default"))) iconv_t libiconv_open (const char* tocode, const char* fromcode);\n    extern __attribute__((__visibility__("default"))) size_t libiconv (iconv_t cd,  char* * inbuf, size_t *inbytesleft, char* * outbuf, size_t *outbytesleft);\n}/g' ./port/cpl_recode_iconv.cpp; \
-	rm -rf $(ROOT_DIR)/lib/cmake; \
+	find $(ROOT_DIR)/lib/cmake -mindepth 1 -maxdepth 1 ! -name Arrow ! -name Parquet -exec rm -rf {} +; \
 	mkdir build; \
 	cd build; \
 	$(EMCMAKE) cmake .. $(PREFIX_CMAKE) -DBUILD_SHARED_LIBS=OFF -DCMAKE_BUILD_TYPE=Release \
@@ -103,7 +106,11 @@ $(GDAL_SRC)/build/Makefile: $(ROOT_DIR)/lib/libsqlite3.a $(ROOT_DIR)/lib/libproj
         -DSPATIALITE_INCLUDE_DIR=$(ROOT_DIR)/include -DSPATIALITE_LIBRARY=$(ROOT_DIR)/lib/libspatialite.a \
         -DGEOS_INCLUDE_DIR=$(ROOT_DIR)/include -DGEOS_LIBRARY=$(ROOT_DIR)/lib/libgeos.a \
         -DEXPAT_INCLUDE_DIR=$(ROOT_DIR)/include -DEXPAT_LIBRARY=$(ROOT_DIR)/lib/libexpat.a \
-        -DIconv_INCLUDE_DIR=$(ROOT_DIR)/include -DIconv_LIBRARY=$(ROOT_DIR)/lib/libiconv.a;
+        -DIconv_INCLUDE_DIR=$(ROOT_DIR)/include -DIconv_LIBRARY=$(ROOT_DIR)/lib/libiconv.a \
+        -DGDAL_USE_ARROW=ON -DGDAL_USE_PARQUET=ON -DARROW_USE_STATIC_LIBRARIES=ON \
+        -DGDAL_USE_ARROWDATASET=OFF -DGDAL_USE_ARROWCOMPUTE=OFF \
+        -DArrow_DIR=$(ROOT_DIR)/lib/cmake/Arrow -DParquet_DIR=$(ROOT_DIR)/lib/cmake/Parquet \
+        -DZSTD_ROOT=$(ROOT_DIR) -DZLIB_ROOT=$(ROOT_DIR);
 
 $(ROOT_DIR)/include/linux/fs.h:
 	mkdir -p $(ROOT_DIR)/include/linux; \
@@ -114,6 +121,51 @@ $(GDAL_SRC)/CMakeLists.txt:
 	cd $(SRC_DIR); \
 	wget -nc $(GDAL_URL); \
 	tar -xf gdal-$(GDAL_VERSION).tar.gz;
+
+#################
+# ARROW/PARQUET #
+#################
+# Apache Arrow C++ with the Parquet library, needed by GDAL's (Geo)Parquet
+# driver (and the Arrow IPC / Feather driver). Options follow Arrow's own
+# "features-emscripten" CMake preset, trimmed to what GDAL needs.
+# zlib and zstd come from this Makefile (SYSTEM) so they are not linked twice;
+# the other codecs (snappy, lz4) and Thrift/Boost are downloaded and built by
+# Arrow itself (BUNDLED) into libarrow_bundled_dependencies.a.
+ARROW_SRC = $(SRC_DIR)/arrow-apache-arrow-$(ARROW_VERSION)
+
+arrow: $(ROOT_DIR)/lib/libparquet.a
+
+$(ROOT_DIR)/lib/libparquet.a: $(ARROW_SRC)/cpp/_build/build.ninja
+	cd $(ARROW_SRC)/cpp/_build; \
+	EMCC_CFLAGS="-fexceptions" emmake ninja -j4 install;
+
+$(ARROW_SRC)/cpp/_build/build.ninja: $(ROOT_DIR)/lib/libz.a $(ROOT_DIR)/lib/libzstd.a $(ARROW_SRC)/cpp/CMakeLists.txt
+	mkdir -p $(ARROW_SRC)/cpp/_build; \
+	cd $(ARROW_SRC)/cpp/_build; \
+	$(EMCMAKE) cmake .. -G Ninja $(PREFIX_CMAKE) -DCMAKE_BUILD_TYPE=Release \
+		-DCMAKE_PREFIX_PATH=$(ROOT_DIR) -DCMAKE_FIND_ROOT_PATH=$(ROOT_DIR) \
+		-DCMAKE_C_BYTE_ORDER=LITTLE_ENDIAN \
+		-DARROW_BUILD_STATIC=ON -DARROW_BUILD_SHARED=OFF \
+		-DARROW_DEPENDENCY_SOURCE=BUNDLED -DARROW_DEPENDENCY_USE_SHARED=OFF \
+		-DARROW_ENABLE_THREADING=OFF -DARROW_JEMALLOC=OFF -DARROW_MIMALLOC=OFF \
+		-DARROW_SIMD_LEVEL=NONE -DARROW_RUNTIME_SIMD_LEVEL=NONE \
+		-DARROW_PARQUET=ON -DARROW_IPC=ON -DARROW_FILESYSTEM=ON \
+		-DARROW_ACERO=OFF -DARROW_COMPUTE=OFF -DARROW_DATASET=OFF \
+		-DARROW_CSV=OFF -DARROW_JSON=OFF -DARROW_ORC=OFF -DARROW_SUBSTRAIT=OFF \
+		-DARROW_FLIGHT=OFF -DARROW_S3=OFF -DARROW_GCS=OFF -DARROW_AZURE=OFF -DARROW_HDFS=OFF \
+		-DARROW_WITH_SNAPPY=ON -DARROW_WITH_LZ4=ON -DARROW_WITH_ZSTD=ON -DARROW_WITH_ZLIB=ON \
+		-DARROW_WITH_BROTLI=OFF -DARROW_WITH_BZ2=OFF \
+		-DARROW_WITH_UTF8PROC=OFF -DARROW_WITH_RE2=OFF -DARROW_WITH_OPENTELEMETRY=OFF \
+		-Dzstd_SOURCE=SYSTEM -DZSTD_ROOT=$(ROOT_DIR) -DARROW_ZSTD_USE_SHARED=OFF \
+		-DZLIB_SOURCE=SYSTEM -DZLIB_ROOT=$(ROOT_DIR) \
+		-DPARQUET_REQUIRE_ENCRYPTION=OFF -DPARQUET_BUILD_EXECUTABLES=OFF -DPARQUET_BUILD_EXAMPLES=OFF \
+		-DARROW_BUILD_TESTS=OFF -DARROW_BUILD_BENCHMARKS=OFF -DARROW_BUILD_UTILITIES=OFF -DARROW_BUILD_EXAMPLES=OFF;
+
+$(ARROW_SRC)/cpp/CMakeLists.txt:
+	mkdir -p $(SRC_DIR); \
+	cd $(SRC_DIR); \
+	wget -nc -O apache-arrow-$(ARROW_VERSION).tar.gz $(ARROW_URL); \
+	tar -xf apache-arrow-$(ARROW_VERSION).tar.gz;
 
 ##############
 # SPATIALITE #
