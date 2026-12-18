@@ -1,3 +1,8 @@
+> **Fork** — GDAL 3.13.4, vector drivers only, with (Geo)Parquet and Arrow support.
+> Not published on npm: see [FORK.md](FORK.md) (in French) for the differences with
+> [bugra9/gdal3.js](https://github.com/bugra9/gdal3.js), how to build it and how to use it.
+> The rest of this README is the upstream one.
+
 # gdal3.js - Gdal compiled to JavaScript
 [![npm](https://img.shields.io/npm/v/gdal3.js?style=for-the-badge)](https://www.npmjs.com/package/gdal3.js)
 
