@@ -4,12 +4,7 @@ SQLITE_VERSION = 3450100
 GEOS_VERSION = 3.12.1
 PROJ_VERSION = 9.3.1
 ZLIB_VERSION = 1.3.2
-TIFF_VERSION = 4.6.0
-JPEG_VERSION = 3.1.4.1
-GEOTIFF_VERSION = 1.7.1
 ZSTD_VERSION = 1.5.7
-LERC_VERSION = 4.1.0
-WEBP_VERSION = 1.3.2
 EXPAT_VERSION = 2.6.0
 ICONV_VERSION = 1.17
 
@@ -19,12 +14,7 @@ GEOS_URL = "http://download.osgeo.org/geos/geos-$(GEOS_VERSION).tar.bz2"
 SPATIALITE_URL = "http://www.gaia-gis.it/gaia-sins/libspatialite-sources/libspatialite-$(SPATIALITE_VERSION).tar.gz"
 ZLIB_URL = "https://github.com/madler/zlib/releases/download/v$(ZLIB_VERSION)/zlib-$(ZLIB_VERSION).tar.gz"
 GDAL_URL = "https://github.com/OSGeo/gdal/releases/download/v$(GDAL_VERSION)/gdal-$(GDAL_VERSION).tar.gz"
-TIFF_URL = "http://download.osgeo.org/libtiff/tiff-$(TIFF_VERSION).tar.gz"
-JPEG_URL = "https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/$(JPEG_VERSION)/libjpeg-turbo-$(JPEG_VERSION).tar.gz"
-GEOTIFF_URL = "http://download.osgeo.org/geotiff/libgeotiff/libgeotiff-$(GEOTIFF_VERSION).tar.gz"
 ZSTD_URL = "https://github.com/facebook/zstd/releases/download/v$(ZSTD_VERSION)/zstd-$(ZSTD_VERSION).tar.gz"
-LERC_URL = "https://github.com/Esri/lerc/archive/refs/tags/v$(LERC_VERSION).tar.gz"
-WEBP_URL = "https://storage.googleapis.com/downloads.webmproject.org/releases/webp/libwebp-${WEBP_VERSION}.tar.gz"
 EXPAT_URL = "https://github.com/libexpat/libexpat/releases/download/R_$(subst .,_,$(EXPAT_VERSION))/expat-${EXPAT_VERSION}.tar.gz"
 ICONV_URL = "https://ftp.gnu.org/pub/gnu/libiconv/libiconv-${ICONV_VERSION}.tar.gz"
 
@@ -55,6 +45,22 @@ include GDAL_EMCC_FLAGS.mk
 ########
 # GDAL #
 ########
+# Vector-only build: every optional raster driver is disabled.
+# MEM is always built by GDAL. VRT stays registered: its code is compiled
+# anyway because gdalwarp/gdalbuildvrt rely on it.
+# Vector (OGR) drivers keep their default (all those whose dependencies are met).
+GDAL_DRIVER_FLAGS = \
+	-DGDAL_BUILD_OPTIONAL_DRIVERS=OFF \
+	-DGDAL_ENABLE_DRIVER_VRT=ON \
+	-DGDAL_ENABLE_DRIVER_GTIFF=OFF \
+	-DGDAL_USE_TIFF=OFF -DGDAL_USE_TIFF_INTERNAL=OFF \
+	-DGDAL_USE_GEOTIFF=OFF -DGDAL_USE_GEOTIFF_INTERNAL=OFF \
+	-DGDAL_USE_JPEG=OFF -DGDAL_USE_JPEG_INTERNAL=OFF \
+	-DGDAL_USE_PNG=OFF -DGDAL_USE_PNG_INTERNAL=OFF \
+	-DGDAL_USE_GIF=OFF -DGDAL_USE_GIF_INTERNAL=OFF \
+	-DGDAL_USE_LERC=OFF -DGDAL_USE_LERC_INTERNAL=OFF \
+	-DGDAL_USE_WEBP=OFF
+
 GDAL_SRC = $(SRC_DIR)/gdal-$(GDAL_VERSION)
 
 gdal3.js: $(DIST_DIR)/gdal3WebAssembly.js
@@ -65,8 +71,8 @@ $(DIST_DIR)/gdal3WebAssembly.js: $(ROOT_DIR)/lib/libgdal.a
 	cd $(DIST_DIR); \
 	EMCC_CORES=4 $(EMCC) $(ROOT_DIR)/lib/libgdal.a \
 		$(ROOT_DIR)/lib/libproj.a $(ROOT_DIR)/lib/libsqlite3.a $(ROOT_DIR)/lib/libz.a $(ROOT_DIR)/lib/libspatialite.a \
-		$(ROOT_DIR)/lib/libgeos.a $(ROOT_DIR)/lib/libgeos_c.a $(ROOT_DIR)/lib/libwebp.a $(ROOT_DIR)/lib/libsharpyuv.a $(ROOT_DIR)/lib/libwebpdemux.a \
-		$(ROOT_DIR)/lib/libexpat.a $(ROOT_DIR)/lib/libtiffxx.a $(ROOT_DIR)/lib/libtiff.a $(ROOT_DIR)/lib/libjpeg.a $(ROOT_DIR)/lib/libzstd.a $(ROOT_DIR)/lib/libLerc.a $(ROOT_DIR)/lib/libgeotiff.a \
+		$(ROOT_DIR)/lib/libgeos.a $(ROOT_DIR)/lib/libgeos_c.a \
+		$(ROOT_DIR)/lib/libexpat.a $(ROOT_DIR)/lib/libzstd.a \
         $(ROOT_DIR)/lib/libiconv.a \
 		-o $@ $(GDAL_EMCC_FLAGS) \
 		--preload-file $(ROOT_DIR)/share/gdal@/usr/share/gdal \
@@ -76,7 +82,7 @@ $(ROOT_DIR)/lib/libgdal.a: $(GDAL_SRC)/build/Makefile
 	cd $(GDAL_SRC)/build; \
 	$(EMMAKE) make -j4 install;
 
-$(GDAL_SRC)/build/Makefile: $(ROOT_DIR)/lib/libsqlite3.a $(ROOT_DIR)/lib/libproj.a $(ROOT_DIR)/lib/libgeotiff.a $(ROOT_DIR)/lib/libjpeg.a $(ROOT_DIR)/lib/libzstd.a $(ROOT_DIR)/lib/libLerc.a $(ROOT_DIR)/lib/libwebp.a $(ROOT_DIR)/lib/libexpat.a $(ROOT_DIR)/lib/libspatialite.a $(ROOT_DIR)/lib/libiconv.a $(ROOT_DIR)/include/linux/fs.h $(GDAL_SRC)/CMakeLists.txt
+$(GDAL_SRC)/build/Makefile: $(ROOT_DIR)/lib/libsqlite3.a $(ROOT_DIR)/lib/libproj.a $(ROOT_DIR)/lib/libzstd.a $(ROOT_DIR)/lib/libexpat.a $(ROOT_DIR)/lib/libspatialite.a $(ROOT_DIR)/lib/libiconv.a $(ROOT_DIR)/include/linux/fs.h $(GDAL_SRC)/CMakeLists.txt
 	cd $(GDAL_SRC); \
 	sed -i 's/ iconv_open/ libiconv_open/g' ./port/cpl_recode_iconv.cpp; \
     sed -i 's/        iconv/        libiconv/g' ./port/cpl_recode_iconv.cpp; \
@@ -86,20 +92,16 @@ $(GDAL_SRC)/build/Makefile: $(ROOT_DIR)/lib/libsqlite3.a $(ROOT_DIR)/lib/libproj
 	cd build; \
 	$(EMCMAKE) cmake .. $(PREFIX_CMAKE) -DBUILD_SHARED_LIBS=OFF -DCMAKE_BUILD_TYPE=Release \
         -DBUILD_APPS=OFF \
+        $(GDAL_DRIVER_FLAGS) \
         -DOGR_ENABLE_DRIVER_GPSBABEL=OFF \
         -DCMAKE_PREFIX_PATH=$(ROOT_DIR) -DCMAKE_FIND_ROOT_PATH=$(ROOT_DIR) \
         -DGDAL_USE_HDF5=OFF -DGDAL_USE_HDFS=OFF -DACCEPT_MISSING_SQLITE3_MUTEX_ALLOC=ON \
         -DSQLite3_INCLUDE_DIR=$(ROOT_DIR)/include -DSQLite3_LIBRARY=$(ROOT_DIR)/lib/libsqlite3.a \
         -DPROJ_INCLUDE_DIR=$(ROOT_DIR)/include -DPROJ_LIBRARY_RELEASE=$(ROOT_DIR)/lib/libproj.a \
-        -DTIFF_INCLUDE_DIR=$(ROOT_DIR)/include -DTIFF_LIBRARY_RELEASE=$(ROOT_DIR)/lib/libtiff.a \
-        -DGDAL_USE_JPEG=ON -DJPEG_INCLUDE_DIR=$(ROOT_DIR)/include -DJPEG_LIBRARY_RELEASE=$(ROOT_DIR)/lib/libjpeg.a \
         -DGDAL_USE_ZSTD=ON -DZSTD_INCLUDE_DIR=$(ROOT_DIR)/include -DZSTD_LIBRARY=$(ROOT_DIR)/lib/libzstd.a \
-        -DGDAL_USE_LERC=ON -DLERC_INCLUDE_DIR=$(ROOT_DIR)/include -DLERC_LIBRARY=$(ROOT_DIR)/lib/libLerc.a \
-        -DGEOTIFF_INCLUDE_DIR=$(ROOT_DIR)/include -DGEOTIFF_LIBRARY_RELEASE=$(ROOT_DIR)/lib/libgeotiff.a \
         -DZLIB_INCLUDE_DIR=$(ROOT_DIR)/include -DZLIB_LIBRARY_RELEASE=$(ROOT_DIR)/lib/libz.a \
         -DSPATIALITE_INCLUDE_DIR=$(ROOT_DIR)/include -DSPATIALITE_LIBRARY=$(ROOT_DIR)/lib/libspatialite.a \
         -DGEOS_INCLUDE_DIR=$(ROOT_DIR)/include -DGEOS_LIBRARY=$(ROOT_DIR)/lib/libgeos.a \
-        -DWEBP_INCLUDE_DIR=$(ROOT_DIR)/include -DWEBP_LIBRARY=$(ROOT_DIR)/lib/libwebp.a \
         -DEXPAT_INCLUDE_DIR=$(ROOT_DIR)/include -DEXPAT_LIBRARY=$(ROOT_DIR)/lib/libexpat.a \
         -DIconv_INCLUDE_DIR=$(ROOT_DIR)/include -DIconv_LIBRARY=$(ROOT_DIR)/lib/libiconv.a;
 
@@ -171,30 +173,6 @@ $(GEOS_SRC)/CMakeLists.txt:
 	wget -nc $(GEOS_URL); \
 	tar -xf geos-$(GEOS_VERSION).tar.bz2;
 
-###########
-# GEOTIFF #
-###########
-GEOTIFF_SRC = $(SRC_DIR)/libgeotiff-$(GEOTIFF_VERSION)
-
-geotiff: $(ROOT_DIR)/lib/libgeotiff.a
-
-$(ROOT_DIR)/lib/libgeotiff.a: $(GEOTIFF_SRC)/Makefile
-	cd $(GEOTIFF_SRC); \
-	$(EMMAKE) make install;
-
-$(GEOTIFF_SRC)/Makefile: $(ROOT_DIR)/lib/libz.a $(ROOT_DIR)/lib/libproj.a $(GEOTIFF_SRC)/configure
-	cd $(GEOTIFF_SRC); \
-	$(EMCONFIGURE) ./configure $(PREFIX) --enable-shared=no \
-	--with-proj=$(ROOT_DIR) --with-libtiff=$(ROOT_DIR) --with-zlib=$(ROOT_DIR) \
-	CFLAGS="-I$(ROOT_DIR)/include" \
-	CPPFLAGS="-I$(ROOT_DIR)/include" \
-	LDFLAGS="-L$(ROOT_DIR)/lib";
-
-$(GEOTIFF_SRC)/configure:
-	mkdir -p $(SRC_DIR); \
-	cd $(SRC_DIR); \
-	wget -nc $(GEOTIFF_URL); \
-	tar -xf libgeotiff-$(GEOTIFF_VERSION).tar.gz;
 
 ########
 # PROJ #
@@ -207,13 +185,12 @@ $(ROOT_DIR)/lib/libproj.a: $(PROJ_SRC)/Makefile
 	cd $(PROJ_SRC); \
 	$(EMMAKE) make install;
 
-$(PROJ_SRC)/Makefile: $(ROOT_DIR)/lib/libtiff.a $(ROOT_DIR)/lib/libsqlite3.a $(PROJ_SRC)/CMakeLists.txt
+$(PROJ_SRC)/Makefile: $(ROOT_DIR)/lib/libsqlite3.a $(PROJ_SRC)/CMakeLists.txt
 	cd $(PROJ_SRC); \
 	$(EMCMAKE) cmake . $(PREFIX_CMAKE)  \
     -DSQLITE3_INCLUDE_DIR=${ROOT_DIR}/include \
     -DSQLITE3_LIBRARY=${ROOT_DIR}/lib/libsqlite3.a \
-    -DTIFF_INCLUDE_DIR=${ROOT_DIR}/include \
-    -DTIFF_LIBRARY_RELEASE=${ROOT_DIR}/lib/libtiff.a \
+    -DENABLE_TIFF=OFF \
     -DENABLE_CURL=OFF \
     -DBUILD_TESTING=OFF \
     -DBUILD_SHARED_LIBS=OFF \
@@ -250,59 +227,7 @@ $(SQLITE3_SRC)/configure:
 	wget -nc $(SQLITE_URL); \
 	tar -xf sqlite-autoconf-$(SQLITE_VERSION).tar.gz;
 
-###########
-# TIFF #
-###########
-TIFF_SRC = $(SRC_DIR)/tiff-$(TIFF_VERSION)
 
-tiff: $(ROOT_DIR)/lib/libtiff.a
-
-$(ROOT_DIR)/lib/libtiff.a: $(TIFF_SRC)/Makefile
-	cd $(TIFF_SRC); \
-	$(EMMAKE) make install;
-
-$(TIFF_SRC)/Makefile: $(ROOT_DIR)/lib/libz.a $(ROOT_DIR)/lib/libjpeg.a $(ROOT_DIR)/lib/libzstd.a $(ROOT_DIR)/lib/libLerc.a $(TIFF_SRC)/configure
-	cd $(TIFF_SRC); \
-	$(EMCONFIGURE) ./configure $(PREFIX) --enable-shared=no --disable-docs \
-	--with-zlib-include-dir=${ROOT_DIR}/include \
-	--with-zlib-lib-dir=${ROOT_DIR}/lib \
-	--with-jpeg-include-dir=${ROOT_DIR}/include \
-	--with-jpeg-lib-dir=${ROOT_DIR}/lib \
-	--with-zstd-include-dir=${ROOT_DIR}/include \
-	--with-zstd-lib-dir=${ROOT_DIR}/lib \
-	--with-lerc-include-dir=${ROOT_DIR}/include \
-	--with-lerc-lib-dir=${ROOT_DIR}/lib;
-
-$(TIFF_SRC)/configure:
-	mkdir -p $(SRC_DIR); \
-	cd $(SRC_DIR); \
-	wget -nc $(TIFF_URL); \
-	tar -xf tiff-$(TIFF_VERSION).tar.gz;
-
-###########
-# JPEG #
-###########
-JPEG_SRC = $(SRC_DIR)/libjpeg-turbo-$(JPEG_VERSION)
-
-jpeg: $(ROOT_DIR)/lib/libjpeg.a
-
-$(ROOT_DIR)/lib/libjpeg.a: $(JPEG_SRC)/build/Makefile
-	cd $(JPEG_SRC)/build; \
-	$(EMMAKE) make -j4 install;
-
-$(JPEG_SRC)/build/Makefile: $(JPEG_SRC)/CMakeLists.txt
-	cd $(JPEG_SRC); \
-	mkdir -p build; \
-	cd build; \
-	$(EMCMAKE) cmake .. $(PREFIX_CMAKE) -DCMAKE_BUILD_TYPE=Release \
-		-DENABLE_SHARED=OFF -DENABLE_STATIC=ON \
-		-DWITH_TURBOJPEG=OFF -DWITH_JPEG8=OFF -DWITH_SIMD=OFF;
-
-$(JPEG_SRC)/CMakeLists.txt:
-	mkdir -p $(SRC_DIR); \
-	cd $(SRC_DIR); \
-	wget -nc $(JPEG_URL); \
-	tar -xf libjpeg-turbo-$(JPEG_VERSION).tar.gz;
 
 ###########
 # ZSTD #
@@ -331,51 +256,7 @@ $(ZSTD_SRC)/build/cmake/CMakeLists.txt:
 	wget -nc $(ZSTD_URL); \
 	tar -xf zstd-$(ZSTD_VERSION).tar.gz;
 
-###########
-# LERC #
-###########
-LERC_SRC = $(SRC_DIR)/lerc-$(LERC_VERSION)
 
-lerc: $(ROOT_DIR)/lib/libLerc.a
-
-$(ROOT_DIR)/lib/libLerc.a: $(LERC_SRC)/_build/Makefile
-	cd $(LERC_SRC)/_build; \
-	$(EMMAKE) make -j4 install;
-
-$(LERC_SRC)/_build/Makefile: $(LERC_SRC)/CMakeLists.txt
-	cd $(LERC_SRC); \
-	mkdir -p _build; \
-	cd _build; \
-	$(EMCMAKE) cmake .. $(PREFIX_CMAKE) -DCMAKE_BUILD_TYPE=Release \
-		-DBUILD_SHARED_LIBS=OFF;
-
-$(LERC_SRC)/CMakeLists.txt:
-	mkdir -p $(SRC_DIR); \
-	cd $(SRC_DIR); \
-	wget -nc -O lerc-$(LERC_VERSION).tar.gz $(LERC_URL); \
-	tar -xf lerc-$(LERC_VERSION).tar.gz;
-
-###########
-# WEBP #
-###########
-WEBP_SRC = $(SRC_DIR)/libwebp-$(WEBP_VERSION)
-
-webp: $(ROOT_DIR)/lib/libwebp.a
-
-$(ROOT_DIR)/lib/libwebp.a: $(WEBP_SRC)/Makefile
-	cd $(WEBP_SRC); \
-	$(EMMAKE) make install;
-
-$(WEBP_SRC)/Makefile: $(WEBP_SRC)/configure
-	cd $(WEBP_SRC); \
-    sed -i 's/SUBDIRS += examples//g' ./Makefile.am; \
-	$(EMCONFIGURE) ./configure $(PREFIX) --enable-shared=no;
-
-$(WEBP_SRC)/configure:
-	mkdir -p $(SRC_DIR); \
-	cd $(SRC_DIR); \
-	wget -nc $(WEBP_URL); \
-	tar -xf libwebp-$(WEBP_VERSION).tar.gz;
 
 ###########
 # EXPAT #
