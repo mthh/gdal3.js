@@ -16,7 +16,10 @@ REPO_DIR="$(pwd)"
 echo "Toolchain: node $(node --version), pnpm $(pnpm --version), $(emcc --version | head -1)"
 
 echo "::group::JS dependencies"
-pnpm install --frozen-lockfile
+# --ignore-scripts: the package build only needs Rollup/Babel. The install scripts
+# only download browsers for the upstream tests (puppeteer's Chrome, PhantomJS through
+# karma-phantomjs-launcher), and puppeteer's one was seen hanging after its download.
+pnpm install --frozen-lockfile --ignore-scripts
 echo "::endgroup::"
 
 echo "::group::Native build (Emscripten)"

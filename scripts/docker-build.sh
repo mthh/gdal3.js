@@ -11,7 +11,7 @@ cd "$(dirname "$0")/.."
 IMAGE="${IMAGE:-gdal3js-builder}"
 
 docker build -t "$IMAGE" docker
-docker run --rm \
+docker run --rm --init \
     -u "$(id -u):$(id -g)" \
     -e HOME=/tmp \
     -e SKIP_SMOKE_TEST="${SKIP_SMOKE_TEST:-0}" \
