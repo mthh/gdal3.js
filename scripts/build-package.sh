@@ -13,6 +13,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 REPO_DIR="$(pwd)"
 
+echo "Toolchain: node $(node --version), pnpm $(pnpm --version), $(emcc --version | head -1)"
+
 echo "::group::JS dependencies"
 pnpm install --frozen-lockfile
 echo "::endgroup::"

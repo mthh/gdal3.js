@@ -17,12 +17,17 @@ RUN apt-get update \
       | tar -xz --strip-components=1 -C /usr/local
 
 # Node.js 20 for the JS toolchain (Rollup 4, pnpm 8). Emscripten keeps using its own Node.
+# The emsdk image puts its Node 16 first in PATH: put /usr/local/bin first *before*
+# running npm (its shebang is "env node"), and install pnpm with an explicit prefix.
 COPY --from=node:20-bookworm-slim /usr/local/bin/node /usr/local/bin/node
 COPY --from=node:20-bookworm-slim /usr/local/lib/node_modules /usr/local/lib/node_modules
+ENV PATH="/usr/local/bin:${PATH}"
 RUN ln -sf ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
  && ln -sf ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
- && /usr/local/bin/npm install -g pnpm@8
-ENV PATH="/usr/local/bin:${PATH}"
+ && npm install -g --prefix /usr/local pnpm@8 \
+ && echo "node $(node --version), npm $(npm --version), pnpm $(pnpm --version)" \
+ && test "$(command -v pnpm)" = /usr/local/bin/pnpm \
+ && node --version | grep -q '^v20\.'
 
 # The build runs as the calling user (docker run -u): Emscripten must be able to
 # add the system libraries it builds on demand (e.g. libc++ with exceptions) to its cache.
